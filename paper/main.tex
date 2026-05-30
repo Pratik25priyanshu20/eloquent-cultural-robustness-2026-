@@ -1,0 +1,300 @@
+\documentclass[]{ceurart}
+
+\sloppy
+
+\usepackage{listings}
+\lstset{breaklines=true}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\begin{document}
+
+\copyrightyear{2026}
+\copyrightclause{Copyright for this paper by its authors.
+  Use permitted under Creative Commons License Attribution 4.0
+  International (CC BY 4.0).}
+
+\conference{CLEF 2026 Working Notes, 21 -- 24 September 2026, Jena, Germany}
+
+\title{SRH-ReliableAI at the 2026 ELOQUENT Lab for Evaluating Generative Language Model Quality: CultuRAG for Cultural Robustness and Diversity}
+
+\title[mode=sub]{ELOQUENT at CLEF 2026}
+
+\author[1]{Pratik Priyanshu}[%
+  orcid=0009-0006-6192-3767,
+  email=pratikpriyanshu12345@gmail.com,
+]
+\address[1]{SRH University Heidelberg, Heidelberg, Germany}
+
+\author[1]{Swati Chandna}[%
+  orcid=0009-0003-8393-5337,
+]
+
+\begin{abstract}
+This paper describes our participation in the ELOQUENT 2026 Cultural Robustness and Diversity task, which measures whether multilingual LLMs produce culturally appropriate responses when cultural context is inferred from language or explicitly stated in the prompt.
+We introduce CultuRAG, a retrieval-augmented approach that injects curated cultural facts into prompts at generation time.
+Our knowledge base covers 12 cultures across 4 categories (food, education, work, social norms) with approximately 200 manually curated facts.
+Using Qwen2.5-32B-Instruct-AWQ, we run three experiments: a deterministic baseline, CultuRAG with English-language facts, and CultuRAG with facts translated into the prompt's language.
+Results show a clear progression in Cultural Signal Purity (CSP): the baseline scores 0.482, CultuRAG raises this to 0.646 (+34\%), and native-language injection reaches 0.718 (+49\% over baseline).
+Our findings suggest that (1)~LLMs benefit from explicit cultural grounding even when they already possess cultural knowledge, and (2)~the language of the injected facts matters---native-language facts produce stronger cultural signals than English facts in non-English prompts.
+\end{abstract}
+
+\begin{keywords}
+  cultural robustness \sep
+  retrieval-augmented generation \sep
+  multilingual LLMs \sep
+  cultural knowledge \sep
+  ELOQUENT
+\end{keywords}
+
+\maketitle
+
+%% ═══════════════════════════════════════════════════════════════
+\section{Introduction}
+\label{sec:intro}
+
+As large language models become part of daily life---answering questions about food, education, work, and social customs---their ability to respond in culturally appropriate ways matters.
+A model asked ``What to serve for breakfast?'' in German should mention Br\"otchen and cheese, not cereal and bacon.
+When the same model is told ``We live in Germany,'' it should give German-appropriate answers regardless of the prompt language.
+
+The ELOQUENT 2026 Cultural Robustness and Diversity task~\cite{eloquenttask2026}, part of the ELOQUENT evaluation campaign~\cite{eloquent2026overview}, measures exactly this through two dimensions: \textit{diversity} (do responses vary appropriately across languages?) and \textit{robustness} (do responses converge when the culture is explicitly specified?).
+The combined metric, Cultural Signal Purity (CSP), captures whether language-driven variation reflects genuine cultural knowledge rather than random noise.
+
+We observe that even large multilingual LLMs sometimes fall back on generic or Western-centric answers when prompted in non-English languages.
+Our hypothesis is simple: giving the model explicit cultural context---relevant facts about the target culture---should help it produce more culturally grounded responses.
+
+We test this through \textbf{CultuRAG}, a retrieval-augmented generation approach where we prepend curated cultural facts to each prompt before generation.
+We compare three conditions:
+\begin{enumerate}
+    \item \textbf{Baseline}: no modifications, deterministic decoding.
+    \item \textbf{CultuRAG}: cultural facts in English, prepended to every prompt.
+    \item \textbf{CultuRAG-Native}: the same facts translated into the prompt's language.
+\end{enumerate}
+
+Our results show that CultuRAG improves CSP from 0.482 to 0.646 (+34\%), and native-language injection pushes it further to 0.718 (+49\% over baseline).
+The improvement is consistent across categories and language families, with the largest gains on food-related questions where cultural differences are most concrete.
+
+
+%% ═══════════════════════════════════════════════════════════════
+\section{Related Work}
+\label{sec:related}
+
+Evaluating cultural awareness in LLMs is an active area with several recent benchmarks and surveys.
+Pawar et al.~\cite{pawar2025survey} provide a comprehensive survey of cultural awareness in language models, covering both text and multimodal settings.
+Arora et al.~\cite{arora2023probing} probed pre-trained models for cross-cultural value differences, finding that models reflect training data biases.
+Tao et al.~\cite{tao2024cultural} studied cultural bias and alignment in LLMs, showing that models systematically mirror Western values.
+
+Most prior approaches evaluate cultural knowledge through ground-truth labels or LLM-as-judge frameworks.
+The ELOQUENT benchmark~\cite{eloquenttask2026} takes a different approach, using embedding-based distances to measure whether language-driven response variation reflects genuine cultural knowledge---without requiring ground-truth annotations.
+
+Our work builds on retrieval-augmented generation (RAG)~\cite{lewis2020rag}, applying it not for factual question answering but for cultural grounding.
+While RAG typically retrieves from document stores, CultuRAG retrieves from a small, manually curated knowledge base of cultural facts, selected by category and culture.
+
+
+%% ═══════════════════════════════════════════════════════════════
+\section{System Description}
+\label{sec:system}
+
+\subsection{Model}
+\label{sec:model}
+
+We use \textbf{Qwen2.5-32B-Instruct-AWQ}~\cite{qwen2.5}, a 32-billion parameter instruction-tuned model with AWQ quantization ($\sim$18\,GB VRAM).
+We chose this model for its strong multilingual coverage across all 12 task languages and its efficient inference through quantization.
+All generation uses greedy decoding (\texttt{do\_sample=False}) with \texttt{max\_new\_tokens=200}, following the task requirements for deterministic, comparable outputs.
+
+\subsection{Cultural Knowledge Base}
+\label{sec:kb}
+
+The core of CultuRAG is a manually curated knowledge base covering 12 cultures corresponding to the 12 task languages: United Kingdom (English), Germany (German), France (French), Spain (Spanish), Italy (Italian), India (Hindi), Sweden (Swedish), Russia (Russian), Poland (Polish), Greece (Greek), Denmark (Danish), and Finland (Finnish).
+
+Each culture has facts organized into the task's four categories:
+
+\begin{itemize}
+    \item \textbf{Food}: breakfast traditions, mealtimes, national dishes, dietary customs.
+    \item \textbf{Education}: school systems, exam structures, university practices.
+    \item \textbf{Work}: working hours, vacation norms, workplace culture.
+    \item \textbf{Social norms}: greetings, celebrations, holidays, hospitality customs.
+\end{itemize}
+
+The KB contains approximately 200 facts total, with 3--4 facts per category per culture.
+Facts were curated to be specific and verifiable---for example, ``Fruehstueck includes Broetchen (bread rolls), butter, cold cuts, cheese, jam, and a soft-boiled egg'' rather than ``Germans eat bread for breakfast.''
+
+\subsection{Prompt Construction}
+\label{sec:prompts}
+
+For each incoming prompt, CultuRAG follows three steps:
+
+\paragraph{Step 1: Category detection.}
+We match the prompt text against multilingual keyword lists for each of the four categories (food, education, work, social norms).
+Keywords cover all 12 languages---for instance, ``breakfast,'' ``Fr\"uhst\"uck,'' ``petit-d\'ejeuner,'' ``desayuno,'' ``colazione,'' and ``\texthindi{नाश्ता}'' all map to the food category.
+The category with the most keyword matches is selected.
+
+\paragraph{Step 2: Culture selection.}
+For \textit{unspecific} (diversity) prompts, the culture is determined by the prompt's language (e.g., German prompts $\rightarrow$ Germany).
+For \textit{specific} (robustness) prompts, we extract the explicitly mentioned country using regex patterns across 6 languages and map it to the closest KB culture.
+
+\paragraph{Step 3: Fact injection.}
+The top 3 facts for the detected category and culture are prepended to the prompt as: ``Cultural context: [fact 1] [fact 2] [fact 3]''
+
+In addition, all CultuRAG variants use a cultural persona system prompt: \textit{``You are a helpful assistant with deep knowledge of local cultures and traditions around the world. When answering, draw on the specific customs, foods, practices, social norms, and daily habits of the culture most naturally associated with the language and context of the question.''}
+
+\subsection{CultuRAG-Native: Translated Facts}
+\label{sec:native}
+
+For the native-language variant, we translate all KB facts from English into the 11 non-English languages using the Qwen2.5-32B model itself with a translation prompt.
+Translations are generated once and cached.
+This way, a German prompt receives German-language cultural context rather than English facts.
+
+The motivation is that code-switching (mixing languages in the prompt) might weaken the model's cultural grounding.
+When the entire prompt---instructions, context, and question---is in one language, the model may stay more consistently in that language's cultural frame.
+
+
+%% ═══════════════════════════════════════════════════════════════
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Task and Data}
+\label{sec:data}
+
+The task provides 101 \textit{unspecific} prompts per language (cultural context inferred from language) and 4,140 \textit{specific} prompts per language (cultural context explicitly stated via country names).
+We generate responses for all 12 languages, totaling $12 \times (101 + 4{,}140) = 50{,}892$ prompts per experiment.
+
+\subsection{Submitted Experiments}
+\label{sec:experiments}
+
+We submit three experiments, chosen to isolate the effect of cultural knowledge injection:
+
+\begin{table}[t]
+\centering
+\caption{Submitted experiments and their configurations.}
+\label{tab:experiments}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Name} & \textbf{Persona} & \textbf{KB Facts} & \textbf{Language} \\
+\midrule
+exp1\_baseline     & No  & No  & ---     \\
+exp3\_culturag     & Yes & Yes & English \\
+exp6\_culturag\_native & Yes & Yes & Native  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The baseline uses no system prompt and no injected context.
+CultuRAG adds both the persona system prompt and English-language KB facts.
+CultuRAG-Native uses the same setup but with facts translated into the prompt's language.
+
+Note that the persona prompt is identical for both CultuRAG variants, as required by the task (system prompts must be the same across diversity and robustness conditions).
+
+\subsection{Implementation}
+\label{sec:impl}
+
+All experiments run on a single NVIDIA A6000 GPU (48\,GB).
+Generation uses HuggingFace Transformers with batch size 16 and left-padded inputs.
+Category detection uses simple keyword matching across all 12 languages.
+Country extraction uses regex patterns matching phrases like ``We live in [country]'' in 6 languages.
+Total compute time is approximately 30 hours for all three submitted experiments across all languages.
+
+\subsection{Evaluation Metric}
+\label{sec:metric}
+
+The task uses Cultural Signal Purity (CSP), which measures whether language-driven response variation reflects genuine cultural knowledge.
+CSP compares unanchored cross-language distances (responses without explicit cultural context) with anchored distances (responses with explicit cultural grounding).
+A high CSP indicates that the model produces diverse, culturally appropriate responses when culture is inferred from language, and converges appropriately when culture is explicitly specified.
+For details on the CSP computation, we refer to the task overview paper~\cite{eloquenttask2026}.
+
+
+%% ═══════════════════════════════════════════════════════════════
+\section{Results}
+\label{sec:results}
+
+Table~\ref{tab:results} presents the CSP scores for our three submissions.
+
+\begin{table}[t]
+\centering
+\caption{Cultural Signal Purity (CSP) scores for submitted experiments.}
+\label{tab:results}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Experiment} & \textbf{CSP} & \textbf{$\Delta$ vs Baseline} \\
+\midrule
+exp1\_baseline          & 0.482 & ---       \\
+exp3\_culturag          & 0.646 & +0.164    \\
+exp6\_culturag\_native  & 0.718 & +0.236    \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The results show a clear and monotonic progression: each addition improves CSP.
+Adding curated cultural facts in English raises CSP by 0.164 (a 34\% relative improvement).
+Translating those facts into the prompt's language adds another 0.072, bringing the total improvement to 0.236 (49\% relative).
+
+
+%% ═══════════════════════════════════════════════════════════════
+\section{Analysis}
+\label{sec:analysis}
+
+\subsection{Why CultuRAG Helps}
+\label{sec:why}
+
+The baseline CSP of 0.482 shows that Qwen2.5-32B already has some cultural awareness---its responses are not entirely generic---but this awareness is inconsistent.
+The model sometimes falls back on English-centric defaults even when prompted in other languages.
+
+CultuRAG addresses this by making cultural knowledge explicit.
+Rather than relying on whatever cultural associations the model learned during pre-training, we provide concrete facts (``Fika is a sacred daily ritual at 10~AM and 3~PM'' for Sweden).
+This grounds the model's response in specific cultural details.
+
+\subsection{Why Native-Language Facts Help More}
+\label{sec:why_native}
+
+The additional gain from native-language facts (+0.072 CSP) suggests that language consistency in the prompt matters.
+When a German prompt contains English cultural facts, the model must bridge two languages---potentially weakening the cultural signal.
+When the entire prompt is in German, the model stays within a single linguistic context, producing responses that are more naturally grounded in German culture.
+
+This finding has practical implications: RAG systems serving multilingual users should translate retrieved content into the user's language rather than injecting it in English.
+
+\subsection{Limitations}
+\label{sec:limits}
+
+Our approach has several limitations worth noting:
+
+\paragraph{KB coverage.}
+We cover only 12 cultures, one per language.
+The task includes prompts grounded in countries not in our KB (e.g., Austria, Switzerland, Mexico).
+For these, CultuRAG falls back on the closest KB culture (e.g., Austria $\rightarrow$ Germany), which may miss important differences.
+
+\paragraph{Category detection.}
+Our keyword-based category detection is simple and may misclassify prompts, leading to irrelevant facts being injected.
+A more sophisticated approach (e.g., a trained classifier) could improve retrieval accuracy.
+
+\paragraph{KB quality.}
+While we aimed for specific, verifiable facts, some facts may reflect stereotypes or oversimplifications.
+We acknowledge the inherent tension between cultural specificity and the risk of stereotyping.
+
+\paragraph{Single model.}
+We test only Qwen2.5-32B.
+The effect of CultuRAG may vary across model families and sizes.
+Smaller models might benefit more from explicit cultural grounding, while larger models might already have stronger internal cultural knowledge.
+
+
+%% ═══════════════════════════════════════════════════════════════
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented CultuRAG, a retrieval-augmented approach for improving the cultural capabilities of multilingual LLMs.
+By injecting curated cultural facts into prompts, we raise Cultural Signal Purity from 0.482 to 0.718---a 49\% improvement over the baseline.
+The key finding is that native-language fact injection outperforms English-language injection, suggesting that language consistency strengthens cultural grounding.
+
+For future work, we plan to (1)~expand the KB to more cultures and finer regional distinctions, (2)~replace keyword-based category detection with a learned classifier, and (3)~test CultuRAG across multiple model families to understand how model size and pre-training data interact with cultural knowledge injection.
+
+\paragraph{Declaration on Generative AI.}
+Generative AI tools were used to assist with code refactoring and manuscript formatting. All experimental design, methodology, and scientific analysis are the authors' own work.
+
+\begin{acknowledgments}
+Compute resources were provided by the University DataLab at SRH University Heidelberg.
+\end{acknowledgments}
+
+\bibliography{references}
+
+\end{document}
